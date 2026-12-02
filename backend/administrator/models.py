@@ -19,7 +19,7 @@ class RegisterFirm(models.Model):
 
     firm_email = models.EmailField(unique=True)
 
-    contact_number = models.CharField(
+    firm_contact_number = models.CharField(
         max_length=20,
         blank=True
     )

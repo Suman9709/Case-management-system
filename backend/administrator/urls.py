@@ -1,6 +1,8 @@
-from django.urls import path
+from rest_framework.routers import DefaultRouter
 
+from .views import RegisterFirmViewSet
 
-urlpatterns = [
-    # Add your administrator API endpoints here
-]
+router = DefaultRouter()
+router.register('firms', RegisterFirmViewSet, basename='firm')
+
+urlpatterns = router.urls

@@ -1,4 +1,6 @@
 
+
+
 # CRUD in firm
 # Firm Name
 # Firm logo
@@ -14,3 +16,15 @@
 - manage profile of the firm
 - use serailaizers
 - 
+
+
+# POST /users/login/ — any active user can log in with username and `password. The response includes a token, role, superuser status, and firm summary.
+# POST /users/logout/ — revokes the user’s token.
+# GET /users/team/ — firm admins can list their firm’s users.
+# POST /users/team/ — firm admins can create LAWYER and STAFF accounts. Passwords are write-only and validated.
+# /administrator/account/firms/ — superusers can list and manage firms.
+# /case/registernewcase/ — superusers see cases across firms; firm admins and staff see cases in their own firm.
+# /case/registernewcase/today/ — cases with a hearing scheduled for today.
+# /case/registernewcase/summary/ — total, open, in-progress, closed, and today’s hearing counts.
+
+# vishwajeet@gmail.com

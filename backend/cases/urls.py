@@ -1,6 +1,8 @@
-from django.urls import path
+from rest_framework.routers import DefaultRouter
 
+from .views import RegisterNewCaseViewSet
 
-urlpatterns = [
-    # Add your administrator API endpoints here
-]
+router = DefaultRouter()
+router.register('registernewcase', RegisterNewCaseViewSet, basename='newcase')
+
+urlpatterns = router.urls
