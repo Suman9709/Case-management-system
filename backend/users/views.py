@@ -20,6 +20,12 @@ from .serializer import RoleAwareTokenObtainPairSerializer, UserProfileSerialize
 from administrator.models import User
 
 
+class LoginRateThrottle(AnonRateThrottle):
+    """Limit unauthenticated password attempts independently of other API traffic."""
+
+    scope = 'login'
+
+
 def _set_auth_cookie(response, name, value, lifetime, path):
     response.set_cookie(
         key=name,
@@ -41,7 +47,7 @@ def csrf_cookie(request):
 class RoleAwareLoginView(TokenObtainPairView):
     serializer_class = RoleAwareTokenObtainPairSerializer
     permission_classes = [AllowAny]
-    throttle_classes = [AnonRateThrottle]
+    throttle_classes = [LoginRateThrottle]
     renderer_classes = [JSONRenderer, BrowsableAPIRenderer]
 
     def post(self, request, *args, **kwargs):
@@ -128,8 +134,16 @@ class FirmTeamUserSerializer(serializers.ModelSerializer):
         return value
 
     def validate_role(self, value):
-        if value not in (User.Role.LAWYER, User.Role.STAFF):
-            raise serializers.ValidationError('Firm admins can create lawyer or staff accounts only.')
+        allowed_roles = (
+            User.Role.LAWYER,
+            User.Role.STAFF,
+            User.Role.JUNIOR_LAWYER,
+            User.Role.ACCOUNTANT,
+        )
+        if value not in allowed_roles:
+            raise serializers.ValidationError(
+                'Firm admins can create lawyer, junior lawyer, accountant, or staff accounts.'
+            )
         return value
 
     def create(self, validated_data):

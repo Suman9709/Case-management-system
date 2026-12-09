@@ -4,7 +4,7 @@ from administrator.models import User
 
 
 class CanAccessFirmCases(BasePermission):
-    """Allow platform superusers and firm users to access case records."""
+    """Firm admins oversee the firm; workers only access their assignments."""
 
     def has_permission(self, request, view):
         user = request.user
@@ -12,11 +12,9 @@ class CanAccessFirmCases(BasePermission):
             return False
         if user.is_superuser:
             return True
-        return bool(
-            user.firm_id
-            and user.role in (
-                User.Role.FIRM_ADMIN,
-                User.Role.LAWYER,
-                User.Role.STAFF,
-            )
-        )
+        if not user.firm_id or user.role not in User.Role.values:
+            return False
+        action = getattr(view, 'action', None)
+        if action == 'create' or action == 'destroy':
+            return user.role == User.Role.FIRM_ADMIN
+        return True

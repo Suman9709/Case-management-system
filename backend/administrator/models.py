@@ -46,6 +46,8 @@ class User(AbstractUser):
         FIRM_ADMIN = "FIRM_ADMIN", "Firm Admin"
         LAWYER = "LAWYER", "Lawyer"
         STAFF = "STAFF", "Staff"
+        JUNIOR_LAWYER = "JUNIOR_LAWYER", "Junior Lawyer"
+        ACCOUNTANT = "ACCOUNTANT", "Accountant"
 
     firm = models.ForeignKey(
         RegisterFirm,

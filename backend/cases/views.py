@@ -8,6 +8,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from django.utils import timezone
+from administrator.models import User
 
 from .models import CaseDocument, RegisterNewCase
 from .permissions import CanAccessFirmCases
@@ -25,12 +26,13 @@ class RegisterNewCaseViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         if self.request.user.is_superuser:
-            return RegisterNewCase.objects.select_related('firm', 'created_by')
+            return RegisterNewCase.objects.select_related('firm', 'created_by', 'assigned_to')
         if not self.request.user.firm_id:
             return RegisterNewCase.objects.none()
-        return RegisterNewCase.objects.filter(
-            firm_id=self.request.user.firm_id
-        ).select_related('firm', 'created_by')
+        cases = RegisterNewCase.objects.filter(firm_id=self.request.user.firm_id)
+        if self.request.user.role != User.Role.FIRM_ADMIN:
+            cases = cases.filter(assigned_to=self.request.user)
+        return cases.select_related('firm', 'created_by', 'assigned_to')
 
     def perform_create(self, serializer):
         if self.request.user.is_superuser:

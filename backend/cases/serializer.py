@@ -1,10 +1,8 @@
-from rest_framework import serializers
-
 from django.core.validators import FileExtensionValidator
 from django.urls import reverse
 from rest_framework import serializers
 
-from administrator.models import RegisterFirm
+from administrator.models import RegisterFirm, User
 
 from .models import CaseDocument, RegisterNewCase
 
@@ -14,6 +12,19 @@ class NewCaseRegistrationSerializer(serializers.ModelSerializer):
         queryset=RegisterFirm.objects.all(),
         required=False,
     )
+    assigned_to = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(), required=False, allow_null=True,
+    )
+    assigned_to_username = serializers.CharField(source='assigned_to.username', read_only=True)
+    assigned_to_role = serializers.CharField(source='assigned_to.role', read_only=True)
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user and not (user.is_superuser or user.role == User.Role.FIRM_ADMIN):
+            fields['assigned_to'].read_only = True
+        return fields
 
     class Meta:
         model = RegisterNewCase
@@ -42,6 +53,9 @@ class NewCaseRegistrationSerializer(serializers.ModelSerializer):
             'case_status',
             'internal_notes',
             'firm',
+            'assigned_to',
+            'assigned_to_username',
+            'assigned_to_role',
             'created_by',
             'created_at',
             'updated_at',
@@ -85,6 +99,20 @@ class NewCaseRegistrationSerializer(serializers.ModelSerializer):
             if duplicates.exists():
                 raise serializers.ValidationError({
                     'case_number': 'This case number is already used by this firm.'
+                })
+
+        assignee = attrs.get(
+            'assigned_to',
+            self.instance.assigned_to if self.instance else None,
+        )
+        if assignee and effective_firm:
+            if assignee.firm_id != effective_firm.pk:
+                raise serializers.ValidationError({
+                    'assigned_to': 'Choose an active team member from this firm.'
+                })
+            if not assignee.is_active or assignee.role == User.Role.FIRM_ADMIN:
+                raise serializers.ValidationError({
+                    'assigned_to': 'Choose an active staff member or lawyer.'
                 })
 
         return attrs

@@ -1,0 +1,61 @@
+export const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+
+function cookie(name: string) {
+  return document.cookie.split("; ").find((item) => item.startsWith(`${name}=`))?.split("=").slice(1).join("=");
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  const method = (init.method ?? "GET").toUpperCase();
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    const csrf = cookie("csrftoken");
+    if (csrf) headers.set("X-CSRFToken", decodeURIComponent(csrf));
+  }
+  const response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: "include" });
+  if (!response.ok) {
+    if (response.status === 401 && path !== "/users/token/refresh/" && path !== "/users/login/") {
+      const refresh = await fetch(`${API_BASE}/users/token/refresh/`, { method: "POST", credentials: "include", headers: { "X-CSRFToken": decodeURIComponent(cookie("csrftoken") ?? "") } });
+      if (refresh.ok) return request<T>(path, init);
+    }
+    const body = await response.json().catch(() => null);
+    const message = body ? Object.entries(body).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : JSON.stringify(value)}`).join(" · ") : `Request failed (${response.status})`;
+    throw new Error(message || `Request failed (${response.status})`);
+  }
+  if (response.status === 204 || response.status === 205) return undefined as T;
+  return response.json() as Promise<T>;
+}
+
+export type Profile = { id: number; username: string; email: string; role: string; is_staff: boolean; is_superuser: boolean; firm: { id: number; name: string } | null };
+export type CaseRecord = {
+  id: number; case_title: string; case_number: string; case_type: string; case_category: string; case_description: string;
+  fir_number: string; fir_date: string | null; act: string; police_station: string; court_name: string; court_room: string;
+  judge_name: string; district: string; village: string; client_name: string; party_name: string; opposite_advocate: string;
+  filing_date: string | null; next_hearing_date: string | null; case_priority: string; case_status: string; internal_notes: string;
+  firm: number; created_at: string; updated_at: string;
+  assigned_to: number | null; assigned_to_username: string | null; assigned_to_role: string | null;
+};
+export type CasePayload = Omit<CaseRecord, "id" | "created_at" | "updated_at" | "firm" | "assigned_to" | "assigned_to_username" | "assigned_to_role"> & { firm?: number; assigned_to?: number | null };
+export type Summary = { total_cases: number; open_cases: number; in_progress_cases: number; closed_cases: number; hearings_today: number };
+export type CaseDocument = { id: number; file_name: string; document_name: string; uploaded_at: string; download_url: string };
+export type TeamMember = { id: number; username: string; email: string; role: string; is_active: boolean; date_joined: string };
+type Page<T> = T[] | { results: T[]; count?: number; next?: string | null };
+const list = <T,>(data: Page<T>) => Array.isArray(data) ? data : data.results;
+
+export const api = {
+  csrf: () => request<{ detail: string }>("/users/csrf/"),
+  login: async (username: string, password: string) => { await api.csrf(); return request<{ user: Profile }>("/users/login/", { method: "POST", body: JSON.stringify({ username, password }) }); },
+  logout: () => request<void>("/users/logout/", { method: "POST", body: JSON.stringify({}) }),
+  profile: () => request<Profile>("/users/profile/"),
+  team: async () => list(await request<Page<TeamMember>>("/users/team/")),
+  createTeamMember: (data: { username: string; email: string; password: string; role: string }) => request<TeamMember>("/users/team/", { method: "POST", body: JSON.stringify(data) }),
+  cases: async () => list(await request<Page<CaseRecord>>("/case/registernewcase/")),
+  today: async () => list(await request<Page<CaseRecord>>("/case/registernewcase/today/")),
+  summary: () => request<Summary>("/case/registernewcase/summary/"),
+  case: (id: number) => request<CaseRecord>(`/case/registernewcase/${id}/`),
+  createCase: (data: CasePayload) => request<CaseRecord>("/case/registernewcase/", { method: "POST", body: JSON.stringify(data) }),
+  updateCase: (id: number, data: Partial<CasePayload>) => request<CaseRecord>(`/case/registernewcase/${id}/`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteCase: (id: number) => request<void>(`/case/registernewcase/${id}/`, { method: "DELETE" }),
+  documents: (id: number) => request<CaseDocument[]>(`/case/registernewcase/${id}/documents/`),
+  uploadDocuments: (id: number, files: File[]) => { const body = new FormData(); files.forEach((file) => body.append("files", file)); return request<CaseDocument[]>(`/case/registernewcase/${id}/documents/`, { method: "POST", body }); },
+};

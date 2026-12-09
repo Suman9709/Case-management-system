@@ -115,6 +115,14 @@ class RegisterNewCase(models.Model):
 
     created_by = models.ForeignKey( User, on_delete=models.PROTECT, related_name="created_cases")
 
+    assigned_to = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        related_name="assigned_cases",
+        null=True,
+        blank=True,
+    )
+
     class Meta:
         ordering = ["-created_at"]
         constraints = [
