@@ -34,7 +34,10 @@ class RegisterNewCaseViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         if self.request.user.is_superuser:
-            raise ValidationError('Create a case using a firm admin or staff account.')
+            if not serializer.validated_data.get('firm'):
+                raise ValidationError({'firm': 'Select a firm for this case.'})
+            serializer.save(created_by=self.request.user)
+            return
         if not self.request.user.firm_id:
             raise ValidationError('Your account is not linked to a firm.')
         serializer.save(firm=self.request.user.firm, created_by=self.request.user)

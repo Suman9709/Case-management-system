@@ -1,53 +1,114 @@
 from django.contrib.auth.password_validation import validate_password
+from django.conf import settings
+from django.http import JsonResponse
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import generics, mixins, serializers, viewsets
-from rest_framework.authtoken.models import Token
-from rest_framework.authtoken.views import ObtainAuthToken
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
+from rest_framework_simplejwt.settings import api_settings
+from rest_framework_simplejwt.views import (
+    TokenBlacklistView,
+    TokenObtainPairView,
+    TokenRefreshView,
+)
 
+from .serializer import RoleAwareTokenObtainPairSerializer, UserProfileSerializer
 from administrator.models import User
 
 
-class RoleAwareLoginView(ObtainAuthToken):
+def _set_auth_cookie(response, name, value, lifetime, path):
+    response.set_cookie(
+        key=name,
+        value=value,
+        max_age=int(lifetime.total_seconds()),
+        httponly=True,
+        secure=not settings.DEBUG,
+        samesite='Lax',
+        path=path,
+    )
+
+
+@ensure_csrf_cookie
+def csrf_cookie(request):
+    return JsonResponse({'detail': 'CSRF cookie set.'})
+
+
+@method_decorator(csrf_protect, name='dispatch')
+class RoleAwareLoginView(TokenObtainPairView):
+    serializer_class = RoleAwareTokenObtainPairSerializer
     permission_classes = [AllowAny]
     throttle_classes = [AnonRateThrottle]
     renderer_classes = [JSONRenderer, BrowsableAPIRenderer]
 
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        data = dict(response.data)
+        access_token = data.pop('access')
+        refresh_token = data.pop('refresh')
+        response.data = data
+
+        _set_auth_cookie(
+            response, 'access_token', access_token,
+            api_settings.ACCESS_TOKEN_LIFETIME, '/',
+        )
+        _set_auth_cookie(
+            response, 'refresh_token', refresh_token,
+            api_settings.REFRESH_TOKEN_LIFETIME, '/users/',
+        )
+        return response
+
     def get(self, request, *args, **kwargs):
         return Response({'detail': 'Enter your username and password in the POST form.'})
 
+
+@method_decorator(csrf_protect, name='dispatch')
+class CookieTokenRefreshView(TokenRefreshView):
     def post(self, request, *args, **kwargs):
-        serializer = self.serializer_class(data=request.data, context={'request': request})
+        refresh_token = request.COOKIES.get('refresh_token')
+        if not refresh_token:
+            raise ValidationError({'refresh': 'Refresh token cookie is missing.'})
+
+        serializer = self.get_serializer(data={'refresh': refresh_token})
         serializer.is_valid(raise_exception=True)
-        user = serializer.validated_data['user']
-        token, _ = Token.objects.get_or_create(user=user)
+        tokens = serializer.validated_data
 
-        firm = None
-        if user.firm_id:
-            firm = {'id': user.firm_id, 'name': user.firm.firm_name}
-
-        return Response({
-            'token': token.key,
-            'user': {
-                'id': user.id,
-                'username': user.username,
-                'role': user.role,
-                'is_superuser': user.is_superuser,
-                'firm': firm,
-            },
-        })
+        response = Response({'detail': 'Token refreshed.'})
+        _set_auth_cookie(
+            response, 'access_token', tokens['access'],
+            api_settings.ACCESS_TOKEN_LIFETIME, '/',
+        )
+        if 'refresh' in tokens:
+            _set_auth_cookie(
+                response, 'refresh_token', tokens['refresh'],
+                api_settings.REFRESH_TOKEN_LIFETIME, '/users/',
+            )
+        return response
 
 
-class LogoutView(generics.GenericAPIView):
+@method_decorator(csrf_protect, name='dispatch')
+class CookieTokenBlacklistView(TokenBlacklistView):
+    def post(self, request, *args, **kwargs):
+        refresh_token = request.COOKIES.get('refresh_token')
+        if refresh_token:
+            serializer = self.get_serializer(data={'refresh': refresh_token})
+            serializer.is_valid(raise_exception=True)
+
+        response = Response(status=205)
+        response.delete_cookie('access_token', path='/', samesite='Lax')
+        response.delete_cookie('refresh_token', path='/users/', samesite='Lax')
+        return response
+
+
+class UserProfileView(generics.RetrieveAPIView):
+    serializer_class = UserProfileSerializer
     permission_classes = [IsAuthenticated]
 
-    def post(self, request):
-        token = getattr(request.user, 'auth_token', None)
-        if token:
-            token.delete()
-        return Response({'detail': 'Logged out.'})
+    def get_object(self):
+        return self.request.user
 
 
 class FirmTeamUserSerializer(serializers.ModelSerializer):

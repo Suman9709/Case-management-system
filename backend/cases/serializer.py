@@ -4,10 +4,17 @@ from django.core.validators import FileExtensionValidator
 from django.urls import reverse
 from rest_framework import serializers
 
+from administrator.models import RegisterFirm
+
 from .models import CaseDocument, RegisterNewCase
 
 
 class NewCaseRegistrationSerializer(serializers.ModelSerializer):
+    firm = serializers.PrimaryKeyRelatedField(
+        queryset=RegisterFirm.objects.all(),
+        required=False,
+    )
+
     class Meta:
         model = RegisterNewCase
         fields = [
@@ -39,7 +46,48 @@ class NewCaseRegistrationSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'firm', 'created_by', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at']
+        validators = []
+
+    def validate(self, attrs):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        selected_firm = attrs.get('firm')
+
+        if user and user.is_superuser:
+            if self.instance is None and selected_firm is None:
+                raise serializers.ValidationError({
+                    'firm': 'Select the firm this case belongs to.'
+                })
+            effective_firm = selected_firm or getattr(self.instance, 'firm', None)
+        elif user:
+            if not user.firm_id:
+                raise serializers.ValidationError('Your account is not linked to a firm.')
+            if selected_firm and selected_firm.pk != user.firm_id:
+                raise serializers.ValidationError({
+                    'firm': 'You can only create cases for your own firm.'
+                })
+            effective_firm = user.firm
+        else:
+            effective_firm = None
+
+        case_number = attrs.get(
+            'case_number',
+            self.instance.case_number if self.instance else '',
+        )
+        if effective_firm and case_number:
+            duplicates = RegisterNewCase.objects.filter(
+                firm=effective_firm,
+                case_number=case_number,
+            )
+            if self.instance:
+                duplicates = duplicates.exclude(pk=self.instance.pk)
+            if duplicates.exists():
+                raise serializers.ValidationError({
+                    'case_number': 'This case number is already used by this firm.'
+                })
+
+        return attrs
 
 
 class CaseDocumentSerializer(serializers.ModelSerializer):
