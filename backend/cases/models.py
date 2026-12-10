@@ -1,10 +1,10 @@
 
 import os
-import uuid
 import re
+import uuid
 
-from django.db import models
 from django.core.validators import FileExtensionValidator
+from django.db import models
 
 from administrator.models import RegisterFirm, User
 
@@ -23,14 +23,10 @@ def case_document_upload_path(instance, filename):
     unique_filename = f"{uuid.uuid4()}{extension}"
 
     return (
-    f"firms/{instance.case.firm_id}/"
-    f"cases/{folder_name}_{instance.case_id}/"
-    f"{unique_filename}"
-)
-
-
-
-from django.db import models
+        f"firms/{instance.case.firm_id}/"
+        f"cases/{folder_name}_{instance.case_id}/"
+        f"{unique_filename}"
+    )
 
 
 class RegisterNewCase(models.Model):
@@ -151,3 +147,19 @@ class CaseDocument(models.Model):
 
     def __str__(self):
         return f"{self.case.case_number} - {self.document_name or self.file.name}"
+
+
+class CaseSummary(models.Model):
+    case = models.ForeignKey(RegisterNewCase, on_delete=models.CASCADE, related_name="summaries")
+    hearing_date = models.DateField()
+    title = models.CharField(max_length=255)
+    summary = models.TextField()
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="case_summaries")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-hearing_date", "-created_at"]
+
+    def __str__(self):
+        return f"{self.case.case_title} - {self.hearing_date} - {self.title}"

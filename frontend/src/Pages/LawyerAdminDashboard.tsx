@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Activity, BriefcaseBusiness, CalendarDays, ChevronLeft, ChevronRight, CirclePlus, Clock3, FileText, LogOut, Search, Trash2, Users, X } from "lucide-react";
-import { api, type CasePayload, type CaseRecord } from "@/lib/api";
+import { api, type CasePayload, type CaseRecord, type TeamMember } from "@/lib/api";
 import CaseForm from "@/components/ui/CaseForm";
 
 const PAGE_SIZE = 10;
@@ -11,6 +11,7 @@ const dateLabel = (value: string | null) => value ? new Date(value).toLocaleDate
 const statusLabel = (value: string) => value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export default function LawyerAdminDashboard() {
+  const [today] = useState(() => new Date());
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
   const [adding, setAdding] = useState(false);
@@ -50,7 +51,7 @@ export default function LawyerAdminDashboard() {
       <div className="sidebar-bottom"><div className="avatar">{profile.data?.username.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{profile.data?.username}</strong><span>{profile.data?.firm?.name ?? profile.data?.role}</span></div><button className="icon-button" title="Sign out" onClick={() => logout.mutate()}><LogOut size={17}/></button></div>
     </aside>
     <main className="main-content">
-      <header className="topbar"><div className="mobile-brand"><span className="brand-icon"><BriefcaseBusiness size={18}/></span> CASEFLOW</div><span className="crumb">Workspace <ChevronRight size={14}/> Overview</span><div className="topbar-right"><span className="today-label">{new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</span>{profile.data?.role === "FIRM_ADMIN" && <button className="button primary" onClick={() => setAdding(true)}><CirclePlus size={17}/> New case</button>}</div></header>
+      <header className="topbar"><div className="mobile-brand"><span className="brand-icon"><BriefcaseBusiness size={18}/></span> CASEFLOW</div><span className="crumb">Workspace <ChevronRight size={14}/> Overview</span><div className="topbar-right"><span className="today-label">{today.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</span>{profile.data?.role === "FIRM_ADMIN" && <button className="button primary" onClick={() => setAdding(true)}><CirclePlus size={17}/> New case</button>}</div></header>
       <div className="content-wrap">
         <section className="welcome"><div><p className="eyebrow">YOUR PRACTICE AT A GLANCE</p><h1>{profile.data?.firm?.name ?? profile.data?.username ?? "Your workspace"}</h1><p className="muted">Here is what is happening across your casework today.</p></div><div className="welcome-mark"><BriefcaseBusiness size={29}/></div></section>
         {(cases.isError || summary.isError || hearings.isError) && <div className="error-banner">{(cases.error ?? summary.error ?? hearings.error)?.message}<button onClick={() => void queryClient.invalidateQueries()}>Retry</button></div>}
@@ -89,6 +90,24 @@ function TeamManagement() {
   if (profile.data?.role !== "FIRM_ADMIN") return null;
   return <section className="panel team-panel"><div className="panel-heading"><div><h2>Team members</h2><p className="muted">Create firm accounts and assign cases from their detail page.</p></div><button className="button secondary" onClick={() => setOpen(!open)}><Users size={15}/>{open ? "Close" : "Add team member"}</button></div>
     {open && <form className="team-create-form" onSubmit={(event) => { event.preventDefault(); create.mutate({ username, email, password, role }); }}><label className="form-field">Username<input required autoComplete="off" value={username} onChange={(event) => setUsername(event.target.value)}/></label><label className="form-field">Email <span className="optional">optional</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)}/></label><label className="form-field">Role<select value={role} onChange={(event) => setRole(event.target.value)}><option value="JUNIOR_LAWYER">Junior lawyer</option><option value="ACCOUNTANT">Accountant</option><option value="LAWYER">Lawyer</option><option value="STAFF">Staff</option></select></label><label className="form-field">Temporary password<input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)}/></label><button className="button primary" disabled={create.isPending}>{create.isPending ? "Creating..." : "Create account"}</button>{create.isError && <div className="inline-error">{create.error?.message}</div>}</form>}
-    {team.isPending ? <div className="empty-small">Loading team...</div> : team.isError ? <div className="inline-error">{team.error?.message}</div> : !team.data?.length ? <div className="empty-small"><strong>No team accounts yet</strong><span>Create an account for a junior lawyer or accountant.</span></div> : <div className="team-list">{team.data.filter((member) => member.role !== "FIRM_ADMIN").map((member) => <div className="team-member" key={member.id}><span className="avatar">{member.username.slice(0, 1).toUpperCase()}</span><span className="team-identity"><strong>{member.username}</strong><small>{member.email || "No email"}</small></span><span className="role-pill">{statusLabel(member.role)}</span></div>)}</div>}
+    {team.isPending ? <div className="empty-small">Loading team...</div> : team.isError ? <div className="inline-error">{team.error?.message}</div> : !team.data?.length ? <div className="empty-small"><strong>No team accounts yet</strong><span>Create an account for a junior lawyer or accountant.</span></div> : <div className="team-list">{team.data.filter((member) => member.role !== "FIRM_ADMIN").map((member) => <TeamMemberRow member={member} key={member.id}/>)}</div>}
   </section>;
+}
+
+function TeamMemberRow({ member }: { member: TeamMember }) {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [updated, setUpdated] = useState(false);
+  const reset = useMutation({
+    mutationFn: () => api.resetTeamMemberPassword(member.id, { password, password_confirmation: confirmation }),
+    onSuccess: () => { setPassword(""); setConfirmation(""); setOpen(false); setUpdated(true); },
+  });
+  const mismatch = confirmation.length > 0 && password !== confirmation;
+
+  return <>
+    <div className="team-member"><span className="avatar">{member.username.slice(0, 1).toUpperCase()}</span><span className="team-identity"><strong>{member.username}</strong><small>{member.email || "No email"}</small></span><span className="role-pill">{statusLabel(member.role)}</span><button className="button secondary team-reset-button" onClick={() => { const nextOpen = !open; setOpen(nextOpen); if (!nextOpen) { setPassword(""); setConfirmation(""); reset.reset(); } setUpdated(false); }}>{open ? "Cancel" : "Reset password"}</button></div>
+    {open && <form className="team-password-form" onSubmit={(event) => { event.preventDefault(); reset.mutate(); }}><p>Set a new password for {member.username}, then share it with them securely.</p><label className="form-field">New password<input type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(event) => setPassword(event.target.value)}/></label><label className="form-field">Confirm password<input type="password" autoComplete="new-password" required minLength={8} value={confirmation} onChange={(event) => setConfirmation(event.target.value)}/></label>{mismatch && <span className="inline-error">Passwords do not match.</span>}{reset.isError && <span className="inline-error">{reset.error.message}</span>}<button className="button primary" disabled={reset.isPending || mismatch}>{reset.isPending ? "Updating…" : "Update password"}</button></form>}
+    {updated && <p className="team-password-success">Password updated for {member.username}.</p>}
+  </>;
 }

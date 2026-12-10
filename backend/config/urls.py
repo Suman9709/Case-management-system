@@ -22,6 +22,4 @@ urlpatterns = [
     path('administrator/account/',include('administrator.urls') ),
     path('users/',include('users.urls') ),
     path('case/', include('cases.urls')),
-    path('firm/', include('firm.urls')),
-    
 ]

@@ -6,13 +6,14 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from django.utils import timezone
 from administrator.models import User
 
-from .models import CaseDocument, RegisterNewCase
+from .models import CaseDocument, CaseSummary, RegisterNewCase
 from .permissions import CanAccessFirmCases
-from .serializer import CaseDocumentSerializer, NewCaseRegistrationSerializer
+from .serializer import CaseDocumentSerializer, CaseSummarySerializer, NewCaseRegistrationSerializer
 
 class RegisterNewCaseViewSet(viewsets.ModelViewSet):
     serializer_class = NewCaseRegistrationSerializer
@@ -141,3 +142,45 @@ class RegisterNewCaseViewSet(viewsets.ModelViewSet):
             as_attachment=True,
             filename=Path(document.file.name).name,
         )
+
+
+class CaseSummaryPermissions(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user and user.is_authenticated and (
+                user.is_superuser or (user.firm_id and user.role in User.Role.values)
+            )
+        )
+
+
+class CaseSummaryViewSet(viewsets.ModelViewSet):
+    serializer_class = CaseSummarySerializer
+    permission_classes = [CaseSummaryPermissions]
+
+    def get_queryset(self):
+        user = self.request.user
+        cases = RegisterNewCase.objects.all()
+        if not user.is_superuser:
+            if not user.firm_id:
+                return CaseSummary.objects.none()
+            cases = cases.filter(firm_id=user.firm_id)
+            if user.role != User.Role.FIRM_ADMIN:
+                cases = cases.filter(assigned_to=user)
+        queryset = CaseSummary.objects.filter(case__in=cases).select_related("case", "created_by")
+        case_id = self.request.query_params.get("case")
+        if case_id:
+            queryset = queryset.filter(case_id=case_id)
+        return queryset
+
+    def perform_create(self, serializer):
+        case = serializer.validated_data["case"]
+        user = self.request.user
+        allowed = RegisterNewCase.objects.filter(pk=case.pk)
+        if not user.is_superuser:
+            allowed = allowed.filter(firm_id=user.firm_id)
+            if user.role != User.Role.FIRM_ADMIN:
+                allowed = allowed.filter(assigned_to=user)
+        if not allowed.exists():
+            raise ValidationError({"case": "You cannot access this case."})
+        serializer.save(created_by=user)

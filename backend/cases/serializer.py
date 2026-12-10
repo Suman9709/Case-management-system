@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from administrator.models import RegisterFirm, User
 
-from .models import CaseDocument, RegisterNewCase
+from .models import CaseDocument, CaseSummary, RegisterNewCase
 
 
 class NewCaseRegistrationSerializer(serializers.ModelSerializer):
@@ -148,3 +148,17 @@ class CaseDocumentSerializer(serializers.ModelSerializer):
             kwargs={'pk': obj.case_id, 'document_id': obj.pk},
         )
         return request.build_absolute_uri(url) if request else url
+
+
+class CaseSummarySerializer(serializers.ModelSerializer):
+    created_by_username = serializers.CharField(source="created_by.username", read_only=True)
+
+    class Meta:
+        model = CaseSummary
+        fields = ["id", "case", "hearing_date", "title", "summary", "created_by", "created_by_username", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_by", "created_by_username", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        if self.instance and "case" in attrs and attrs["case"].pk != self.instance.case_id:
+            raise serializers.ValidationError({"case": "A summary cannot be moved to another case."})
+        return attrs

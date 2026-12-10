@@ -1,9 +1,11 @@
 from django.contrib.auth.password_validation import validate_password
-from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import JsonResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.db import transaction
 from rest_framework import generics, mixins, serializers, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
@@ -181,3 +183,37 @@ class FirmTeamUserViewSet(
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Only a firm admin can create users for their firm.')
         return super().create(request, *args, **kwargs)
+
+    @action(detail=True, methods=['post'], url_path='reset-password')
+    def reset_password(self, request, pk=None):
+        target = self.get_object()
+        if (
+            request.user.is_superuser
+            or request.user.role != User.Role.FIRM_ADMIN
+            or not request.user.firm_id
+            or target.firm_id != request.user.firm_id
+            or target.role == User.Role.FIRM_ADMIN
+            or target.is_superuser
+        ):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('You can reset passwords only for staff in your firm.')
+
+        password = request.data.get('password')
+        password_confirmation = request.data.get('password_confirmation')
+        if not isinstance(password, str) or not password:
+            raise ValidationError({'password': 'Enter a new password.'})
+        if password != password_confirmation:
+            raise ValidationError({'password_confirmation': 'Passwords do not match.'})
+        try:
+            validate_password(password, user=target)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({'password': error.messages}) from error
+
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+        with transaction.atomic():
+            target.set_password(password)
+            target.save(update_fields=['password'])
+            for outstanding_token in OutstandingToken.objects.filter(user=target):
+                BlacklistedToken.objects.get_or_create(token=outstanding_token)
+
+        return Response({'detail': 'Staff password updated.'})

@@ -12,7 +12,7 @@ const textFields: Array<[keyof Values, string, boolean?]> = [
 ];
 const selectFields: Array<[keyof Values, string, string[]]> = [["case_type", "Case type", ["CRIMINAL", "CIVIL", "FAMILY", "PROPERTY", "CONSUMER", "LABOUR", "CORPORATE", "OTHER"]], ["case_status", "Status", ["OPEN", "IN_PROGRESS", "CLOSED"]], ["case_priority", "Priority", ["LOW", "MEDIUM", "HIGH", "URGENT"]]];
 function dateValue(value: string | null) { return value ? value.slice(0, 10) : ""; }
-export function caseToValues(record: CaseRecord): Values {
+function caseToValues(record: CaseRecord): Values {
   return { ...record, fir_date: dateValue(record.fir_date), filing_date: dateValue(record.filing_date), next_hearing_date: record.next_hearing_date ? record.next_hearing_date.slice(0, 16) : "" };
 }
 type Props = { initial?: CaseRecord; busy?: boolean; onSubmit: (data: CasePayload) => Promise<void> };
