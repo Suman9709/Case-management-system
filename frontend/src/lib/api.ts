@@ -1,7 +1,16 @@
 export const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
-function cookie(name: string) {
-  return document.cookie.split("; ").find((item) => item.startsWith(`${name}=`))?.split("=").slice(1).join("=");
+type CsrfResponse = { detail: string; csrfToken: string };
+let csrfToken: string | undefined;
+
+async function fetchCsrf(): Promise<CsrfResponse> {
+  const response = await fetch(`${API_BASE}/users/csrf/`, { credentials: "include" });
+  const data = await response.json().catch(() => null) as CsrfResponse | null;
+  if (!response.ok || !data?.csrfToken) {
+    throw new Error(data?.detail ?? `Could not get CSRF token (${response.status})`);
+  }
+  csrfToken = data.csrfToken;
+  return data;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -9,13 +18,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   const method = (init.method ?? "GET").toUpperCase();
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
-    const csrf = cookie("csrftoken");
-    if (csrf) headers.set("X-CSRFToken", decodeURIComponent(csrf));
+    const csrf = csrfToken ?? (await fetchCsrf()).csrfToken;
+    headers.set("X-CSRFToken", csrf);
   }
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: "include" });
   if (!response.ok) {
     if (response.status === 401 && path !== "/users/token/refresh/" && path !== "/users/login/") {
-      const refresh = await fetch(`${API_BASE}/users/token/refresh/`, { method: "POST", credentials: "include", headers: { "X-CSRFToken": decodeURIComponent(cookie("csrftoken") ?? "") } });
+      const csrf = csrfToken ?? (await fetchCsrf()).csrfToken;
+      const refresh = await fetch(`${API_BASE}/users/token/refresh/`, { method: "POST", credentials: "include", headers: { "X-CSRFToken": csrf } });
       if (refresh.ok) return request<T>(path, init);
     }
     const body = await response.json().catch(() => null);
@@ -44,7 +54,7 @@ type Page<T> = T[] | { results: T[]; count?: number; next?: string | null };
 const list = <T,>(data: Page<T>) => Array.isArray(data) ? data : data.results;
 
 export const api = {
-  csrf: () => request<{ detail: string }>("/users/csrf/"),
+  csrf: fetchCsrf,
   login: async (username: string, password: string) => { await api.csrf(); return request<{ user: Profile }>("/users/login/", { method: "POST", body: JSON.stringify({ username, password }) }); },
   logout: () => request<void>("/users/logout/", { method: "POST", body: JSON.stringify({}) }),
   profile: () => request<Profile>("/users/profile/"),

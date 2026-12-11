@@ -2,6 +2,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import JsonResponse
+from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.db import transaction
@@ -43,7 +44,10 @@ def _set_auth_cookie(response, name, value, lifetime, path):
 
 @ensure_csrf_cookie
 def csrf_cookie(request):
-    return JsonResponse({'detail': 'CSRF cookie set.'})
+    return JsonResponse({
+        'detail': 'CSRF cookie set.',
+        'csrfToken': get_token(request),
+    })
 
 
 @method_decorator(csrf_protect, name='dispatch')
