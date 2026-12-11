@@ -43,7 +43,7 @@ export default function LawyerAdminDashboard() {
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <Link className="brand" to="/dashboard"><span className="brand-icon"><BriefcaseBusiness size={20}/></span> CASEFLOW</Link>
+      <Link className="brand" to="/dashboard"><span className="brand-icon"><BriefcaseBusiness size={20}/></span><span className="brand-wordmark"><strong>LEXORA</strong><small>BY VELQO</small></span></Link>
       <div className="side-label">WORKSPACE</div>
       <Link className="side-link active" to="/dashboard"><Activity size={17}/> Overview</Link>
       <a className="side-link" href="#case-list"><FileText size={17}/> All cases</a>
@@ -51,7 +51,7 @@ export default function LawyerAdminDashboard() {
       <div className="sidebar-bottom"><div className="avatar">{profile.data?.username.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{profile.data?.username}</strong><span>{profile.data?.firm?.name ?? profile.data?.role}</span></div><button className="icon-button" title="Sign out" onClick={() => logout.mutate()}><LogOut size={17}/></button></div>
     </aside>
     <main className="main-content">
-      <header className="topbar"><div className="mobile-brand"><span className="brand-icon"><BriefcaseBusiness size={18}/></span> CASEFLOW</div><span className="crumb">Workspace <ChevronRight size={14}/> Overview</span><div className="topbar-right"><span className="today-label">{today.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</span>{profile.data?.role === "FIRM_ADMIN" && <button className="button primary" onClick={() => setAdding(true)}><CirclePlus size={17}/> New case</button>}</div></header>
+      <header className="topbar"><Link className="mobile-brand" to="/dashboard"><span className="brand-icon"><BriefcaseBusiness size={18}/></span><span className="brand-wordmark"><strong>LEXORA</strong><small>BY VELQO</small></span></Link><span className="crumb">Workspace <ChevronRight size={14}/> Overview</span><div className="topbar-right"><span className="today-label">{today.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</span>{profile.data?.role === "FIRM_ADMIN" && <button className="button primary" onClick={() => setAdding(true)}><CirclePlus size={17}/> New case</button>}</div></header>
       <div className="content-wrap">
         <section className="welcome"><div><p className="eyebrow">YOUR PRACTICE AT A GLANCE</p><h1>{profile.data?.firm?.name ?? profile.data?.username ?? "Your workspace"}</h1><p className="muted">Here is what is happening across your casework today.</p></div><div className="welcome-mark"><BriefcaseBusiness size={29}/></div></section>
         {(cases.isError || summary.isError || hearings.isError) && <div className="error-banner">{(cases.error ?? summary.error ?? hearings.error)?.message}<button onClick={() => void queryClient.invalidateQueries()}>Retry</button></div>}

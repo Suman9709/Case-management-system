@@ -11,6 +11,8 @@ python-decouple = "*"
 psycopg = {extras = ["binary"], version = "*"}
 pillow = "*"
 djangorestframework-simplejwt = "*"
+django-storages = {extras = ["s3"], version = "*"}
+python-dotenv = "*"
 
 [dev-packages]
 

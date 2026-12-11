@@ -13,7 +13,6 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 from datetime import timedelta
 from decouple import config
-import os
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -122,12 +121,11 @@ STORAGES = {
     "default": {
         "BACKEND": "storages.backends.s3.S3Storage",
         "OPTIONS": {
-            "access_key": os.environ.get("R2_ACCESS_KEY_ID"),
-            "secret_key": os.environ.get("R2_SECRET_ACCESS_KEY"),
-            "bucket_name": os.environ.get("R2_BUCKET_NAME"),
-            "endpoint_url": os.environ.get("R2_ENDPOINT_URL"),
+            "access_key": config("R2_ACCESS_KEY_ID", default=None),
+            "secret_key": config("R2_SECRET_ACCESS_KEY", default=None),
+            "bucket_name": config("R2_BUCKET_NAME", default=None),
+            "endpoint_url": config("R2_ENDPOINT_URL", default=None),
             "region_name": "auto",
-            "signature_version": "s3v4",
             "default_acl": None,
             "querystring_auth": True,
             "querystring_expire": 300,
