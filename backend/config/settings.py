@@ -75,6 +75,10 @@ MIDDLEWARE = [
 ]
 
 CORS_ALLOW_CREDENTIALS = True
+frontend_origin = config(
+    'FRONTEND_ORIGIN',
+    default='https://case-management-system-five.vercel.app',
+).rstrip('/')
 CORS_ALLOWED_ORIGINS = [
     origin.strip()
     for origin in config('CORS_ALLOWED_ORIGINS', default='http://localhost:5173').split(',')
@@ -85,9 +89,17 @@ CSRF_TRUSTED_ORIGINS = [
     for origin in config('CSRF_TRUSTED_ORIGINS', default='http://localhost:5173').split(',')
     if origin.strip()
 ]
-CSRF_COOKIE_SAMESITE = 'Lax'
+for origin_list in (CORS_ALLOWED_ORIGINS, CSRF_TRUSTED_ORIGINS):
+    if frontend_origin not in origin_list:
+        origin_list.append(frontend_origin)
+CSRF_COOKIE_SAMESITE = config(
+    'CSRF_COOKIE_SAMESITE', default='Lax' if DEBUG else 'None'
+)
 CSRF_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_HTTPONLY = False
+AUTH_COOKIE_SAMESITE = config(
+    'AUTH_COOKIE_SAMESITE', default='Lax' if DEBUG else 'None'
+)
 
 
 

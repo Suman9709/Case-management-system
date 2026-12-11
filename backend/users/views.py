@@ -36,7 +36,7 @@ def _set_auth_cookie(response, name, value, lifetime, path):
         max_age=int(lifetime.total_seconds()),
         httponly=True,
         secure=not settings.DEBUG,
-        samesite='Lax',
+        samesite=settings.AUTH_COOKIE_SAMESITE,
         path=path,
     )
 
