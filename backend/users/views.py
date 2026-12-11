@@ -13,6 +13,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.views import (
     TokenBlacklistView,
@@ -108,11 +109,19 @@ class CookieTokenBlacklistView(TokenBlacklistView):
         refresh_token = request.COOKIES.get('refresh_token')
         if refresh_token:
             serializer = self.get_serializer(data={'refresh': refresh_token})
-            serializer.is_valid(raise_exception=True)
+            try:
+                serializer.is_valid(raise_exception=True)
+            except (InvalidToken, TokenError):
+                # An expired or invalid refresh token must not prevent sign-out.
+                pass
 
         response = Response(status=205)
-        response.delete_cookie('access_token', path='/', samesite='Lax')
-        response.delete_cookie('refresh_token', path='/users/', samesite='Lax')
+        response.delete_cookie(
+            'access_token', path='/', samesite=settings.AUTH_COOKIE_SAMESITE
+        )
+        response.delete_cookie(
+            'refresh_token', path='/users/', samesite=settings.AUTH_COOKIE_SAMESITE
+        )
         return response
 
 
