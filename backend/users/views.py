@@ -1,11 +1,13 @@
+import logging
+
 from django.contrib.auth.password_validation import validate_password
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import DatabaseError, transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
-from django.db import transaction
 from rest_framework import generics, mixins, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -23,6 +25,8 @@ from rest_framework_simplejwt.views import (
 
 from .serializer import RoleAwareTokenObtainPairSerializer, UserProfileSerializer
 from administrator.models import User
+
+logger = logging.getLogger(__name__)
 
 
 class LoginRateThrottle(AnonRateThrottle):
@@ -114,6 +118,9 @@ class CookieTokenBlacklistView(TokenBlacklistView):
             except (InvalidToken, TokenError):
                 # An expired or invalid refresh token must not prevent sign-out.
                 pass
+            except DatabaseError:
+                # Cookie removal should still complete if token blacklisting is unavailable.
+                logger.exception('Could not blacklist refresh token during logout.')
 
         response = Response(status=205)
         response.delete_cookie(
